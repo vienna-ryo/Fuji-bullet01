@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ふじ新幹線">
+<meta name="theme-color" content="#0a3a86">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>ふじさんどっち on the 新幹線</title>
+<style>
+/* VOICE: 車内で一瞬見て分かる、落ち着いた乗り物アプリ
+   IDEA: 新幹線の白い車体と青い帯、そして車窓の富士山
+   PICTURE: 青いヒーローに「この先20km」の路線帯、富士山の方角を示す羅針盤
+   COLOUR/TYPE: 白とJR東海の青、トンネルは濃紺、注意はオレンジ。システムのゴシック体
+   LAYOUT: 上に列車情報のバー、下にドック。間は縦1列のカード */
+:root{color-scheme:light dark;
+--bg:light-dark(#eef2f7,#060a11);--card:light-dark(#fff,#111823);--ink:light-dark(#0e1622,#eaf0f7);
+--sub:light-dark(#5d6878,#93a1b3);--line:light-dark(#e3e8ef,#222c3b);--blue:light-dark(#0b4ea2,#6aa6ff);
+--bb:light-dark(#0b4ea2,#1c55b0);--soft:light-dark(#eaf1fb,#132238);--tun:#061a3a;--warn:#ff8a00;--ok:#16a061;
+--sea:light-dark(#e3eefc,#13284a);--seaI:light-dark(#0b4ea2,#8ab8ff);--mt:light-dark(#e4f5ea,#10301f);--mtI:light-dark(#0c6b3a,#7fd8a4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);overflow-x:clip;
+font:16px/1.55 -apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif;
+word-break:auto-phrase;line-break:strict;overflow-wrap:anywhere}
+.wrap{max-width:640px;margin:0 auto;padding:0 14px calc(110px + env(safe-area-inset-bottom))}
+.card{background:var(--card);border-radius:22px;padding:18px;margin-top:12px;box-shadow:0 1px 2px rgba(10,30,60,.06),0 8px 24px rgba(10,30,60,.05)}
+.card h2{font-size:15px;margin:0 0 10px;color:var(--sub);font-weight:700;display:flex;align-items:center;gap:6px}
+.card h2 svg{width:18px;height:18px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}.nw{white-space:nowrap}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.bar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);padding:calc(env(safe-area-inset-top) + 8px) 14px 8px}
+.bar .in{max-width:612px;margin:0 auto;display:flex;align-items:center;gap:10px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:17px;line-height:1.1;flex:none}
+.logo img{width:32px;height:32px;border-radius:9px;flex:none;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.logo small{display:block;font-size:11px;font-weight:600;color:var(--sub);letter-spacing:.04em}
+.pill{flex:1;display:flex;align-items:center;gap:8px;min-height:44px;border:0;border-radius:99px;background:var(--card);color:var(--ink);padding:4px 14px 4px 6px;font:inherit;text-align:left;box-shadow:0 1px 2px rgba(10,30,60,.08);cursor:pointer}
+.pill .ic{width:32px;height:32px;border-radius:50%;background:var(--bb);display:grid;place-items:center;flex:none}
+.pill .ic svg{width:18px;height:18px}
+.pill .tx{line-height:1.2;overflow:hidden;flex:1}
+.pill .ed{flex:none;width:30px;height:30px;border-radius:50%;background:var(--soft);color:var(--blue);display:grid;place-items:center}.pill .ed svg{width:16px;height:16px}
+@media(max-width:440px){.pill .ic{display:none}.pill{padding-left:14px}.logo{font-size:15px}}
+.pill.empty{outline:2px solid var(--warn);outline-offset:1px}
+.pill b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill span{display:block;font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+<header class="bar"><div class="in">
+ <div class="logo"><img src="icon-180.png" alt="" width="32" height="32"><div>ふじさんどっち<small>on the 新幹線</small></div></div>
+ <button class="pill" id="trainBtn" aria-label="列車情報を入力"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15c0-6 3-10 10-10h2c2 0 4 2 4 5v5a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path d="M4 12h16M8 21l2-3M16 21l-2-3"/></svg></span><span class="tx"><b id="pT">列車情報を入力</b><span id="pS">号車・座席・降りる駅</span></span><span class="ed" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></span></button>
+</div></header>
+
+<div class="wrap">
+
+<style>
+.setup{border:2px solid var(--warn)}
+.setup .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.setup h2{color:var(--ink);font-size:17px;margin:0}
+.setup .x{border:0;background:none;color:var(--sub);font:inherit;font-size:14px;min-height:40px;cursor:pointer}
+.steps{list-style:none;margin:8px 0 0;padding:0;counter-reset:s}
+.steps li{display:grid;grid-template-columns:32px 1fr auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.steps li:first-child{border-top:0}
+.steps .no{width:32px;height:32px;border-radius:50%;background:var(--soft);color:var(--blue);font-weight:800;display:grid;place-items:center}
+.steps li.done .no{background:var(--ok);color:#fff}
+.steps b{display:block;line-height:1.3}
+.steps div>span{display:block;font-size:13px;color:var(--sub);line-height:1.45;margin-top:2px}
+.steps .btn{min-height:40px;padding:0 14px;font-size:14px}
+.steps li.done .btn{display:none}
+.steps .ok{display:none;color:var(--ok);font-weight:800;font-size:14px;white-space:nowrap}
+.steps li.done .ok{display:block}
+</style>
+<section class="card setup" id="setup" hidden>
+ <div class="hd"><h2>はじめにやること</h2><button class="x" id="suX">閉じる</button></div>
+ <ol class="steps">
+  <li id="st1"><span class="no">1</span><div><b>位置情報を許可</b><span>走っている場所を知るのに使います</span></div><button class="btn pri" id="su1">許可する</button><span class="ok">完了</span></li>
+  <li id="st2"><span class="no">2</span><div><b>列車情報を入力</b><span>号車・座席・降りる駅など。<wbr>上のバーからも変更できます</span></div><button class="btn pri" id="su2">入力する</button><span class="ok">完了</span></li>
+  <li id="st3"><span class="no">3</span><div><b>トンネルデータを取得</b><span>電波のある場所で1回だけ</span></div><button class="btn pri" id="su3">取得する</button><span class="ok">完了</span></li>
+ </ol>
+</section>
+
+<style>
+.hero{margin-top:6px;border-radius:26px;padding:16px 16px 12px;color:#fff;background:linear-gradient(160deg,#0a3a86 0%,#1460d2 100%);position:relative;overflow:hidden;box-shadow:0 10px 30px rgba(11,78,162,.28)}
+.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:linear-gradient(90deg,#fff 0 60%,#6fb2ff 60%)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.14);white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.chip i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.5)}
+.chip.on i{background:#5ff0a3}.chip.bad i{background:var(--warn)}
+.pos{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:12px}
+.sta{font-size:24px;font-weight:800;line-height:1.2}
+.sta small{display:block;font-size:14px;font-weight:500;opacity:.85;margin-top:3px}
+.spd{text-align:right;line-height:1;flex:none}
+.spd b{font-size:40px;font-weight:800;letter-spacing:-.02em}
+.spd span{display:block;font-size:12px;opacity:.8;margin-top:4px}
+.fig{position:relative;height:112px;margin-top:8px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+</style>
+<section class="hero">
+ <div class="chips"><span class="chip" id="cMode"><i></i>停止中</span><span class="chip" id="cGps"><i></i>GPS</span><span class="chip" id="cNet"><i></i>通信</span><span class="chip" id="cDir"><i></i>方向 —</span></div>
+ <div class="pos">
+  <div class="sta" id="where">ようこそ<small>下の「乗車開始」を押すと<wbr>走行位置を表示します</small></div>
+  <div class="spd"><b class="num" id="spd">—</b><span>km/h</span></div>
+ </div>
+ <div class="fig" id="fig"><svg id="strip" aria-label="この先20kmの路線図"></svg></div>
+</section>
+
+<style>
+.fuji{display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:center}
+.dial{width:150px;height:150px}
+.fuji .dirw{font-size:26px;font-weight:800;line-height:1.15}
+.fuji .dirw small{font-size:15px;font-weight:700;color:var(--sub);margin-left:4px}
+.fuji .seat{display:inline-block;margin-top:8px;font-size:13px;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--mt);color:var(--mtI)}
+.fuji .seat.A{background:var(--sea);color:var(--seaI)}
+.fuji .meta{font-size:14px;color:var(--sub);margin-top:8px;line-height:1.5}
+.fuji .vis{font-weight:700;color:var(--ink)}
+.fuji .vis.go{color:var(--ok)}
+@media(max-width:360px){.fuji{grid-template-columns:1fr;justify-items:center;text-align:center}}
+</style>
+<section class="card">
+ <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 20 9 9q3-3 6 0l7 11z"/><path d="M8 11l2 1.5L12 11l2 1.5 2-1.5"/></svg>富士山はどっち？</h2>
+ <div class="fuji">
+  <svg class="dial" id="dial" viewBox="0 0 200 200" aria-label="富士山の方角"></svg>
+  <div><div class="dirw" id="fDir">—</div><span class="seat" id="fSeat" hidden></span><div class="meta" id="fMeta">走り出すと、列車の進む向きに対して<wbr>富士山がどちらにあるかを示します。</div></div>
+ </div>
+</section>
+
+<style>
+.next{background:var(--bb);color:#fff;display:grid;grid-template-columns:1fr 92px;gap:10px;align-items:center}
+.next.in{background:#0b1626}
+.next .lab{font-size:14px;opacity:.85;font-weight:600}
+.next .big{font-size:clamp(38px,12vw,54px);font-weight:800;line-height:1.05;margin:4px 0}
+.next .det{font-size:14px;opacity:.9;line-height:1.5}
+.ring{width:92px;height:92px}
+.next.soon{animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{to{box-shadow:0 0 0 4px var(--warn)}}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.duo .card{margin-top:12px;padding:14px 16px}
+.duo .k{font-size:13px;color:var(--sub);font-weight:600}
+.duo b{display:block;font-size:20px;margin-top:2px}
+</style>
+<section class="card next" id="next">
+ <div><div class="lab" id="nLab">次のトンネルまで</div><div class="big num" id="nBig">—</div><div class="det" id="nDet">設定からトンネルデータを<wbr>取得してください</div></div>
+ <svg class="ring" viewBox="0 0 92 92" aria-hidden="true"><circle cx="46" cy="46" r="38" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="8"/><circle id="nRing" cx="46" cy="46" r="38" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-dasharray="238.8" stroke-dashoffset="238.8" transform="rotate(-90 46 46)" style="transition:stroke-dashoffset .6s"/><path id="nIcon" d="M30 56V44a16 16 0 0 1 32 0v12" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>
+</section>
+<div class="duo">
+ <div class="card"><div class="k">次の圏外（記録）</div><b class="num" id="dz">—</b></div>
+ <div class="card"><div class="k">通信できそうな時間</div><b class="num" id="ok">—</b></div>
+</div>
+
+<style>
+.arr .top{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
+.arr .dst{font-size:22px;font-weight:800}
+.arr .dst small{font-size:14px;color:var(--sub);font-weight:600;margin-left:6px}
+.arr .tm{font-size:28px;font-weight:800}
+.arr .tm small{font-size:13px;color:var(--sub);font-weight:600;margin-right:6px}
+.arr .dl{font-size:14px;color:var(--sub);margin-top:4px}
+.arr .dl b{color:var(--warn)}
+.arr.near{outline:3px solid var(--warn)}
+.acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:15px;font-weight:700;text-decoration:none;cursor:pointer}
+.btn.pri{background:var(--bb);border-color:var(--bb);color:#fff}
+.btn svg{width:18px;height:18px}
+.btn:focus-visible,.pill:focus-visible,select:focus-visible,input:focus-visible,.seg button:focus-visible,.dock button:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+</style>
+<section class="card arr" id="arr">
+ <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>到着と遅れ</h2>
+ <div class="top"><div class="dst" id="aDst">降りる駅 未設定</div><div class="tm num" id="aTm"></div></div>
+ <div class="dl" id="aDl">列車情報を入れると、<wbr>降りる駅までの距離と到着の目安を出します。</div>
+ <div class="acts">
+  <a class="btn" id="aOff" href="https://traininfo.jr-central.co.jp/shinkansen/sp/ja/ti08.html" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>JR東海の運行情報</a>
+  <button class="btn" id="aEdit">遅れを入力</button>
+ </div>
+</section>
+
+<style>
+.vl{list-style:none;margin:0;padding:0}
+.vl li{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.vl li:first-child{border-top:0;padding-top:2px}
+.side{font-size:13px;font-weight:800;border-radius:12px;padding:6px 8px;text-align:center;min-width:62px;line-height:1.2;white-space:nowrap;background:var(--soft);color:var(--sub)}
+.side.E{background:var(--mt);color:var(--mtI)}.side.A{background:var(--sea);color:var(--seaI)}
+.side small{display:block;font-weight:600;font-size:11px}
+.vl .t{font-weight:800;line-height:1.35}
+.vl .mine{display:inline-block;font-size:11px;font-weight:800;color:#fff;background:var(--warn);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px;white-space:nowrap}
+.vl .n{font-size:13px;color:var(--sub);line-height:1.45}
+.vl .d{font-size:13px;color:var(--sub);text-align:right;line-height:1.3}
+.vl .d b{color:var(--ink);font-size:17px}
+.vl li.now .d b{color:var(--ok)}
+.empty{color:var(--sub);font-size:14px;margin:0}
+</style>
+<section class="card">
+ <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>この先の見どころ</h2>
+ <ul class="vl" id="vl"><li><p class="empty">走り出すと、近づいた順に出てきます。<br>E席は山側（富士山側）、<wbr>A席は海側です。</p></li></ul>
+</section>
+<p style="font-size:12px;color:var(--sub);margin:16px 4px 0">位置は国土数値情報（鉄道）の線路形状から計算しています。<wbr>トンネル内は直前の速度から推定します。<wbr>景色の位置はおおよそです。<wbr>トンネル位置は© OpenStreetMap contributors。</p>
+</div>
+
+<style>
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid var(--line)}
+.dock .in{max-width:612px;margin:0 auto;display:grid;grid-template-columns:56px 1fr 56px;gap:10px}
+.dock button{height:56px;border-radius:18px;border:0;font:inherit;font-weight:800;font-size:17px;cursor:pointer;display:grid;place-items:center;background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(10,30,60,.1)}
+.dock button svg{width:24px;height:24px}
+.dock .go{background:var(--bb);color:#fff;display:flex;gap:8px;justify-content:center;align-items:center}
+.dock .go.stop{background:#c43d2b}
+.dock .sm{font-size:10px;font-weight:700;line-height:1;display:flex;flex-direction:column;gap:3px;align-items:center}
+.dock .act{background:var(--bb);color:#fff}
+</style>
+<nav class="dock"><div class="in">
+ <button id="bSet" aria-label="設定"><span class="sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>設定</span></button>
+ <button class="go" id="bGps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg><span id="gTx">乗車開始</span></button>
+ <button id="bSim" aria-label="シミュレーション"><span class="sm"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span id="sTx">試走</span></span></button>
+</div></nav>
+
+<style>
+.perm{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:24px;background:rgba(5,12,25,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.perm .box{width:min(340px,100%);background:var(--card);border-radius:26px;padding:26px 22px 18px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35);animation:pop .25s ease-out}
+@keyframes pop{from{transform:scale(.92);opacity:0}}
+.perm img{width:84px;height:84px;border-radius:20px;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+.perm h3{font-size:19px;margin:14px 0 6px;line-height:1.35}
+.perm p{font-size:14px;color:var(--sub);margin:0 0 6px;line-height:1.6;text-align:left}
+.perm ul{font-size:14px;margin:8px 0 14px;padding-left:1.2em;text-align:left;line-height:1.7}
+.perm .btn{width:100%;margin-top:8px}
+.perm .lnk{border:0;background:none;color:var(--sub);font:inherit;font-size:15px;min-height:44px;width:100%;cursor:pointer}
+</style>
+<div class="perm" id="perm" hidden role="dialog" aria-modal="true" aria-labelledby="pmT">
+ <div class="box">
+  <img src="icon-180.png" alt="">
+  <h3 id="pmT">位置情報の利用を<wbr>許可してください</h3>
+  <div id="pmAsk"><p>「ふじさんどっち on the 新幹線」は、次のことに位置情報を使います。</p>
+   <ul><li>いま走っている場所の表示</li><li>次のトンネルまでの時間</li><li>富士山の方向</li></ul>
+   <p>このあと表示される確認で<wbr>「許可」を選んでください。<wbr>位置情報は端末の中だけで使い、<wbr>外には送りません。</p>
+   <button class="btn pri" id="pmOk">許可する</button><button class="lnk" id="pmLater">あとで</button></div>
+  <div id="pmNg" hidden><p>位置情報が許可されていません。<wbr>iPhoneの「設定」で、<wbr>Safari（またはこのWebサイト）の<wbr>位置情報を「確認」か「許可」に変えてから、<wbr>もう一度お試しください。</p>
+   <button class="btn pri" id="pmRetry">もう一度試す</button><button class="lnk" id="pmClose">閉じる</button></div>
+ </div>
+</div>
+
+<style>
+.scrim{position:fixed;inset:0;z-index:40;background:rgba(5,12,25,.45);opacity:0;pointer-events:none;transition:opacity .25s}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;max-height:88vh;overflow:auto;background:var(--card);border-radius:24px 24px 0 0;padding:10px 18px calc(24px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s .3s;visibility:hidden;max-width:640px;margin:0 auto}
+.sheet.on{transform:none;visibility:visible;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 10px}
+.sheet h3{font-size:19px;margin:0 0 4px}
+.sheet .hint{font-size:13px;color:var(--sub);margin:0 0 12px}
+.f{margin-top:14px}
+.f>label,.f>.l{display:block;font-size:13px;font-weight:700;color:var(--sub);margin-bottom:6px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+select,input{width:100%;font:inherit;font-size:16px;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px}
+.seg{display:flex;background:var(--bg);border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;min-height:42px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.15);color:var(--blue)}
+.step{display:flex;align-items:center;gap:8px}
+.step button{width:46px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:22px;font-weight:700;cursor:pointer}
+.step output{flex:1;text-align:center;font-size:20px;font-weight:800}
+.sideTip{margin-top:10px;font-size:14px;font-weight:700;padding:10px 12px;border-radius:12px;background:var(--soft)}
+.row2{display:flex;gap:8px;margin-top:18px}.row2 .btn{flex:1}
+.msg{font-size:13px;color:var(--sub);margin:10px 0 0}
+.prog{height:4px;background:var(--line);border-radius:2px;margin-top:10px;overflow:hidden;display:none}
+.prog i{display:block;height:100%;width:40%;background:var(--blue);animation:mv 1s linear infinite}
+@keyframes mv{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+hr{border:0;border-top:1px solid var(--line);margin:20px 0 6px}
+</style>
+<div class="scrim" id="scrim"></div>
+<section class="sheet" id="shTrain" role="dialog" aria-label="列車情報">
+ <div class="grab"></div>
+ <h3>列車情報</h3><p class="hint">わかる所だけで大丈夫です。<wbr>入れた内容はこの端末にだけ保存されます。</p>
+ <div class="f"><span class="l">種別</span><div class="seg" id="tKind"><button aria-pressed="true">のぞみ</button><button aria-pressed="false">ひかり</button><button aria-pressed="false">こだま</button></div></div>
+ <div class="f g3">
+  <div><label for="tNo">号数</label><input id="tNo" type="number" inputmode="numeric" min="1" max="999" placeholder="23"></div>
+  <div><label for="tCar">号車</label><select id="tCar"></select></div>
+  <div><label for="tRow">席の番号</label><input id="tRow" type="number" inputmode="numeric" min="1" max="25" placeholder="12"></div>
+ </div>
+ <div class="f"><span class="l">席の列</span><div class="seg" id="tSeat"></div><div class="sideTip" id="tTip">席を選ぶと、海側か山側かを表示します</div></div>
+ <div class="f g2">
+  <div><label for="tFrom">乗る駅</label><select id="tFrom"></select></div>
+  <div><label for="tTo">降りる駅</label><select id="tTo"></select></div>
+ </div>
+ <div class="f g2">
+  <div><label for="tArr">到着予定（時刻表）</label><input id="tArr" type="time"></div>
+  <div><span class="l">遅れ（分）</span><div class="step"><button id="dM" aria-label="遅れを減らす">−</button><output id="tDl">0</output><button id="dP" aria-label="遅れを増やす">＋</button></div></div>
+ </div>
+ <p class="msg">遅れは、JR東海の運行情報で確認した分数を入れてください。<wbr>公式の自動取得の仕組みが公開されていないため、<wbr>手入力にしています。</p>
+ <div class="row2"><button class="btn" id="tClr">クリア</button><button class="btn pri" id="tOk">保存</button></div>
+</section>
+
+<section class="sheet" id="shSet" role="dialog" aria-label="設定">
+ <div class="grab"></div>
+ <h3>設定</h3>
+ <div class="f"><span class="l">試走（シミュレーション）</span>
+  <div class="g2"><select id="sFrom" aria-label="出発駅"></select><select id="sSpd" aria-label="速さ"><option value="1">実速度</option><option value="10" selected>10倍速</option><option value="30">30倍速</option></select></div>
+  <p class="msg">列車情報に乗る駅と降りる駅があれば、その区間を走ります。</p></div>
+ <hr>
+ <div class="f"><span class="l">トンネルデータ　<span id="tStat" class="nw" style="font-weight:600">未取得</span></span>
+  <p class="msg" style="margin-top:0">OpenStreetMapからトンネルの位置を読み込み、<wbr>端末に保存します。<wbr>乗車前に電波のある場所で1回だけ行ってください。</p>
+  <div class="row2"><button class="btn pri" id="bFetch">トンネルを取得</button><button class="btn" id="bClr">圏外の記録を消す</button></div>
+  <div class="prog" id="prog"><i></i></div><p class="msg" id="fMsg"></p></div>
+ <hr><div class="row2"><button class="btn" id="sGuide">はじめの案内を表示</button><button class="btn" id="sPerm">位置情報の許可</button></div>
+ <div class="row2"><button class="btn" id="sClose">閉じる</button></div>
+</section>
+
+<script>
+{
+const ROUTE=[[35.68296,139.76807],[35.68099,139.76811],[35.67936,139.76746],[35.67591,139.76467],[35.67317,139.76123],[35.67256,139.76066],[35.66874,139.75851],[35.66787,139.75833],[35.66618,139.75863],[35.66183,139.75881],[35.65621,139.75786],[35.65228,139.75665],[35.65093,139.75609],[35.65003,139.75552],[35.64913,139.75466],[35.64806,139.75321],[35.64422,139.74524],[35.64391,139.74483],[35.64264,139.74406],[35.64091,139.74353],[35.63727,139.74287],[35.63496,139.74211],[35.63058,139.74032],[35.62066,139.73799],[35.61957,139.73758],[35.6177,139.73619],[35.61708,139.73533],[35.61663,139.73394],[35.61636,139.73192],[35.61615,139.73121],[35.61556,139.73007],[35.61484,139.72932],[35.61006,139.72639],[35.6077,139.7245],[35.60622,139.72359],[35.597,139.71947],[35.59568,139.71811],[35.59491,139.71697],[35.59455,139.71614],[35.58876,139.69557],[35.58366,139.67807],[35.57967,139.66653],[35.57911,139.66539],[35.57836,139.66446],[35.57697,139.6635],[35.57534,139.66307],[35.57421,139.66318],[35.57035,139.66443],[35.5692,139.66457],[35.56748,139.66432],[35.56535,139.66346],[35.56282,139.66184],[35.5603,139.65953],[35.55822,139.65789],[35.54178,139.64715],[35.52324,139.63377],[35.51803,139.62982],[35.5161,139.62816],[35.51438,139.62632],[35.50207,139.61096],[35.4921,139.5994],[35.48835,139.59446],[35.48724,139.59274],[35.48617,139.5907],[35.485,139.588],[35.48423,139.58577],[35.48344,139.58294],[35.48078,139.57202],[35.47996,139.56941],[35.47853,139.56582],[35.477,139.5629],[35.47449,139.5586],[35.45313,139.52268],[35.45104,139.51872],[35.44999,139.51626],[35.44653,139.50492],[35.4324,139.46626],[35.43075,139.46211],[35.42685,139.4533],[35.41308,139.42307],[35.39053,139.3718],[35.38718,139.36462],[35.3845,139.36037],[35.35532,139.31996],[35.35436,139.3189],[35.34815,139.31296],[35.33685,139.30247],[35.32462,139.2889],[35.32306,139.28652],[35.31478,139.27225],[35.31376,139.27007],[35.31282,139.26761],[35.30934,139.25545],[35.30562,139.2431],[35.30206,139.23048],[35.30009,139.22517],[35.28047,139.1826],[35.27864,139.17916],[35.2771,139.17675],[35.27499,139.17399],[35.27352,139.17232],[35.25741,139.15582],[35.25344,139.15248],[35.24437,139.14584],[35.24175,139.14438],[35.23901,139.1432],[35.23084,139.14028],[35.22617,139.13897],[35.21411,139.13729],[35.20618,139.13638],[35.2005,139.13543],[35.19652,139.13517],[35.19272,139.13467],[35.1892,139.13381],[35.18763,139.13326],[35.18484,139.13195],[35.17565,139.12545],[35.17132,139.12184],[35.14199,139.09476],[35.14012,139.09324],[35.1139,139.08449],[35.11015,139.08307],[35.10727,139.08112],[35.10548,139.07952],[35.10305,139.0763],[35.10154,139.07377],[35.1002,139.07099],[35.09964,139.06896],[35.09917,139.06589],[35.09918,139.0633],[35.10862,138.97719],[35.10912,138.97395],[35.10988,138.97107],[35.11275,138.96252],[35.117,138.95058],[35.11824,138.94808],[35.12533,138.93498],[35.12599,138.93342],[35.12727,138.92911],[35.12776,138.9267],[35.12804,138.92461],[35.12822,138.92203],[35.1282,138.92018],[35.12785,138.91669],[35.12332,138.88966],[35.12295,138.8862],[35.12287,138.88309],[35.12296,138.88038],[35.12378,138.86987],[35.12627,138.84031],[35.1268,138.83575],[35.12714,138.83415],[35.12779,138.83211],[35.12877,138.82963],[35.12998,138.82713],[35.13159,138.82468],[35.13676,138.81839],[35.13889,138.81556],[35.14029,138.81338],[35.14149,138.81075],[35.14302,138.80632],[35.15499,138.76422],[35.15576,138.75927],[35.15606,138.75585],[35.15608,138.7522],[35.15564,138.74687],[35.15399,138.73435],[35.15181,138.71615],[35.15065,138.70166],[35.15004,138.69646],[35.14937,138.6933],[35.14855,138.69037],[35.1456,138.68194],[35.14485,138.67931],[35.14416,138.67611],[35.13985,138.64866],[35.13935,138.64437],[35.13708,138.61974],[35.13675,138.61705],[35.13637,138.61506],[35.13557,138.61207],[35.13389,138.60798],[35.11354,138.56319],[35.11173,138.55997],[35.10975,138.55688],[35.1078,138.55438],[35.10693,138.5535],[35.10119,138.54789],[35.08662,138.53418],[35.0817,138.53009],[35.04456,138.49806],[35.04345,138.4969],[35.04121,138.49389],[35.03343,138.48152],[35.03225,138.4799],[35.01392,138.45815],[35.01152,138.45484],[34.99472,138.42872],[34.97974,138.4058],[34.97832,138.4031],[34.9748,138.39522],[34.96939,138.38532],[34.96829,138.38346],[34.96717,138.38201],[34.95306,138.36791],[34.95126,138.36649],[34.94954,138.36544],[34.94629,138.36397],[34.94352,138.36328],[34.94143,138.36299],[34.93272,138.36296],[34.93071,138.36273],[34.92851,138.36224],[34.92453,138.36058],[34.92048,138.35779],[34.91453,138.3532],[34.91285,138.35165],[34.88448,138.32329],[34.88317,138.3218],[34.88011,138.31787],[34.87061,138.30535],[34.83166,138.24693],[34.80545,138.20894],[34.80448,138.20712],[34.80336,138.20462],[34.80203,138.20077],[34.77542,138.10795],[34.77442,138.10333],[34.77371,138.09779],[34.77176,138.0783],[34.77156,138.07457],[34.77126,138.06127],[34.77132,138.05635],[34.77149,138.05415],[34.77235,138.05001],[34.77364,138.04466],[34.77412,138.04147],[34.77422,138.04034],[34.77411,138.03635],[34.7739,138.03396],[34.77349,138.03161],[34.76973,138.01901],[34.76929,138.01637],[34.76821,138.00696],[34.7677,138.00446],[34.76531,137.9963],[34.76253,137.98795],[34.75149,137.9599],[34.74599,137.94192],[34.74201,137.93437],[34.74017,137.93122],[34.73775,137.92623],[34.73567,137.92098],[34.73039,137.90682],[34.72886,137.90306],[34.7275,137.90021],[34.72461,137.89489],[34.72175,137.89046],[34.71879,137.88648],[34.71357,137.88018],[34.71221,137.87816],[34.71099,137.876],[34.71015,137.87415],[34.7094,137.87197],[34.70882,137.86972],[34.70814,137.86622],[34.70347,137.836],[34.70306,137.83104],[34.70268,137.81823],[34.70289,137.81377],[34.70329,137.81119],[34.70436,137.80606],[34.7076,137.79228],[34.70836,137.78785],[34.70857,137.7855],[34.7087,137.78017],[34.70874,137.7651],[34.70864,137.76013],[34.70851,137.75864],[34.70711,137.74698],[34.70649,137.74389],[34.70494,137.73813],[34.70355,137.73485],[34.70273,137.73334],[34.6976,137.72621],[34.69558,137.72253],[34.69475,137.72064],[34.69409,137.71875],[34.6931,137.71473],[34.69275,137.71284],[34.69256,137.70957],[34.69265,137.70608],[34.69407,137.69023],[34.69426,137.68702],[34.6943,137.6837],[34.69408,137.67852],[34.69351,137.67191],[34.69265,137.6665],[34.69115,137.66064],[34.68868,137.65214],[34.68818,137.65002],[34.68757,137.64577],[34.68735,137.64222],[34.68674,137.61672],[34.68717,137.61319],[34.68801,137.60915],[34.69304,137.59645],[34.6937,137.59443],[34.69427,137.59191],[34.69465,137.58917],[34.69476,137.58603],[34.69446,137.57397],[34.69452,137.57017],[34.69501,137.56643],[34.69582,137.56242],[34.70329,137.53481],[34.71183,137.497],[34.72466,137.44232],[34.72832,137.42719],[34.73034,137.41975],[34.73185,137.41631],[34.74437,137.39588],[34.74599,137.39347],[34.7476,137.3915],[34.75257,137.387],[34.75399,137.38599],[34.75789,137.38367],[34.76476,137.38018],[34.76781,137.37849],[34.77062,137.37679],[34.77254,137.37532],[34.77497,137.373],[34.78128,137.36566],[34.78358,137.36265],[34.78478,137.36054],[34.78581,137.35837],[34.78807,137.353],[34.80076,137.32216],[34.81136,137.30297],[34.81249,137.30049],[34.81343,137.29795],[34.81419,137.29448],[34.81472,137.29004],[34.81527,137.26871],[34.81548,137.26625],[34.81581,137.26395],[34.81668,137.26043],[34.81839,137.25505],[34.82005,137.25116],[34.82227,137.24702],[34.83098,137.2339],[34.83272,137.23068],[34.8419,137.20803],[34.85601,137.16877],[34.8584,137.16376],[34.85899,137.16275],[34.86053,137.16063],[34.86145,137.15962],[34.8742,137.1477],[34.88479,137.13812],[34.91863,137.10671],[34.97907,137.0511],[34.98295,137.04729],[34.98846,137.04064],[34.99078,137.03727],[35.01638,136.99807],[35.03442,136.97012],[35.03919,136.96297],[35.04237,136.959],[35.04528,136.95611],[35.04706,136.95457],[35.05017,136.95231],[35.06496,136.94287],[35.08409,136.93244],[35.09612,136.92624],[35.09859,136.92479],[35.09974,136.92393],[35.10122,136.92261],[35.10281,136.92094],[35.1046,136.91858],[35.1059,136.91656],[35.10788,136.91262],[35.11373,136.89986],[35.11488,136.89758],[35.11594,136.89581],[35.11763,136.89349],[35.11926,136.89171],[35.12057,136.89045],[35.12282,136.88876],[35.12549,136.88722],[35.12724,136.88651],[35.12994,136.88581],[35.13296,136.88552],[35.13564,136.88581],[35.14912,136.88816],[35.15083,136.88809],[35.15296,136.88779],[35.16417,136.88494],[35.16528,136.88443],[35.16802,136.88242],[35.16989,136.88129],[35.17208,136.88033],[35.17497,136.87934],[35.1775,136.87809],[35.17852,136.87747],[35.17995,136.87628],[35.18346,136.87275],[35.18677,136.86903],[35.189,136.86702],[35.19034,136.86627],[35.19517,136.86412],[35.19767,136.86253],[35.19887,136.86154],[35.20072,136.85942],[35.20422,136.85365],[35.20619,136.85103],[35.20835,136.84884],[35.21739,136.84094],[35.21884,136.83937],[35.22004,136.83779],[35.22161,136.83502],[35.22298,136.83209],[35.2243,136.82778],[35.22497,136.82395],[35.22618,136.81297],[35.22659,136.81037],[35.22707,136.80802],[35.22818,136.80452],[35.22907,136.80221],[35.23908,136.78122],[35.24116,136.7775],[35.24283,136.77521],[35.2444,136.77337],[35.24787,136.77032],[35.2514,136.76774],[35.28138,136.74706],[35.28365,136.74529],[35.28493,136.74409],[35.28643,136.7424],[35.28715,136.74149],[35.28886,136.73885],[35.29052,136.73559],[35.30127,136.71057],[35.30491,136.701],[35.30657,136.69753],[35.30724,136.69639],[35.3101,136.69226],[35.33356,136.66489],[35.33526,136.66234],[35.33695,136.65904],[35.34341,136.64316],[35.3443,136.64033],[35.34519,136.63642],[35.34849,136.59627],[35.34957,136.56374],[35.34978,136.5612],[35.3504,136.55745],[35.35111,136.55448],[35.35201,136.55167],[35.35367,136.54798],[35.35679,136.5428],[35.36367,136.53194],[35.3645,136.53045],[35.3653,136.52865],[35.36678,136.52486],[35.36721,136.52362],[35.36793,136.51972],[35.36901,136.51254],[35.36939,136.50843],[35.3694,136.50674],[35.36918,136.50315],[35.36872,136.50044],[35.36788,136.49708],[35.36661,136.49361],[35.35965,136.47631],[35.35875,136.47373],[35.35804,136.47113],[35.35691,136.46516],[35.35652,136.46224],[35.35634,136.45942],[35.35634,136.45803],[35.3566,136.45487],[35.35868,136.4436],[35.35929,136.43855],[35.36199,136.39954],[35.36244,136.3968],[35.36609,136.38105],[35.3668,136.3769],[35.36704,136.37424],[35.36715,136.36928],[35.36703,136.36354],[35.36648,136.35952],[35.36592,136.35709],[35.36525,136.35471],[35.35954,136.33759],[35.35503,136.31855],[35.35385,136.3152],[35.35292,136.31328],[35.35166,136.31107],[35.35069,136.30964],[35.34878,136.30727],[35.34272,136.30154],[35.33899,136.29821],[35.33716,136.29673],[35.33536,136.29552],[35.33202,136.29385],[35.32876,136.29281],[35.31519,136.28963],[35.29988,136.2836],[35.29714,136.2828],[35.26795,136.27914],[35.26438,136.27864],[35.2618,136.27808],[35.25922,136.27715],[35.25672,136.27594],[35.23233,136.26298],[35.22958,136.26098],[35.22598,136.2577],[35.19119,136.22511],[35.15504,136.19805],[35.15108,136.19471],[35.14832,136.1915],[35.14676,136.18921],[35.14492,136.18606],[35.13749,136.1726],[35.13256,136.16321],[35.1199,136.13245],[35.10999,136.11141],[35.09554,136.07553],[35.09208,136.06789],[35.08902,136.06221],[35.08655,136.05811],[35.06911,136.03099],[35.06689,136.02792],[35.06401,136.02453],[35.02339,135.98371],[35.019,135.97969],[35.00303,135.96601],[34.99932,135.96249],[34.97539,135.93331],[34.97398,135.93137],[34.97315,135.92999],[34.97141,135.92621],[34.97076,135.9243],[34.96992,135.92115],[34.96953,135.91895],[34.96936,135.91709],[34.96934,135.91451],[34.97017,135.90273],[34.97054,135.89992],[34.97228,135.89098],[34.97492,135.87215],[34.98085,135.81964],[34.98111,135.81552],[34.98132,135.79974],[34.98144,135.79814],[34.98542,135.77092],[34.98514,135.7656],[34.98466,135.76127],[34.98454,135.74952],[34.98481,135.7474],[34.98481,135.74579],[34.98457,135.74345],[34.98266,135.73626],[34.98144,135.73313],[34.97653,135.7239],[34.97473,135.72126],[34.97269,135.71945],[34.97099,135.71827],[34.96939,135.71737],[34.96838,135.71687],[34.96697,135.71643],[34.96309,135.71559],[34.95891,135.71499],[34.92352,135.71404],[34.92032,135.71341],[34.91727,135.71213],[34.9146,135.7106],[34.91211,135.70865],[34.91034,135.70683],[34.90828,135.70414],[34.90661,135.70138],[34.90324,135.69484],[34.90139,135.69204],[34.90016,135.69055],[34.89467,135.68533],[34.89161,135.68204],[34.88746,135.67817],[34.87058,135.6605],[34.86279,135.6521],[34.85954,135.64934],[34.83657,135.63174],[34.80779,135.60864],[34.80381,135.6053],[34.80007,135.60137],[34.79144,135.59053],[34.78499,135.583],[34.76153,135.55396],[34.75259,135.54427],[34.75076,135.54186],[34.74883,135.53838],[34.74786,135.53608],[34.74696,135.53318],[34.7463,135.52962],[34.74489,135.51941],[34.74443,135.51751],[34.74353,135.51555],[34.74255,135.51421],[34.73713,135.5084],[34.73688,135.50798],[34.73509,135.50412],[34.73293,135.49782]];
+const STA=[["東京",35.681103,139.76788],["品川",35.629564,139.740069],["新横浜",35.506983,139.617195],["小田原",35.25621,139.154765],["熱海",35.104413,139.078168],["三島",35.12671,138.90969],["新富士",35.142068,138.663009],["静岡",34.971743,138.389675],["掛川",34.76925,138.015998],["浜松",34.70376,137.735378],["豊橋",34.76289,137.38115],["三河安城",34.969027,137.060303],["名古屋",35.17075,136.880958],["岐阜羽島",35.31574,136.685755],["米原",35.315057,136.289523],["京都",34.984613,135.758343],["新大阪",34.7334,135.500145]];
+const FUJI=[35.3606,138.7274];
+const VIEWS=[
+["日産スタジアム",[25.3,27],35.5100,139.6063,"新横浜を出てすぐ"],
+["富士山（遠くに）",[45,76],35.3606,138.7274,"空気が澄んだ日は、丹沢の山の向こうに"],
+["小田原城",[76.6,78],35.2510,139.1535,"駅のすぐそば。天守が見えます"],
+["相模湾・真鶴の海",[79,94.5],35.17,139.13,"トンネルの合間に海が広がります"],
+["熱海の街と海",[94.5,96],35.095,139.083,"斜面に建つ温泉街"],
+["富士山",[112,150],35.3606,138.7274,"いちばんの見どころ。富士川の鉄橋あたりが特におすすめ"],
+["駿河湾（由比の海岸）",[143,151],35.095,138.565,"海のすぐそばを走ります"],
+["茶畑",[196,212],0,0,"静岡〜掛川の間。茶畑が見えることも","B"],
+["浜名湖",[249,254],34.745,137.59,"反対のA席側には太平洋（遠州灘）"],
+["名古屋駅のビル群",[338.5,342],35.1709,136.8838,"JRセントラルタワーズなど"],
+["伊吹山",[384,406],35.4178,136.4064,"冬は雪をかぶった姿に"],
+["関ヶ原",[389,399],0,0,"雪の多い区間。冬は徐行することがあります","B"],
+["近江富士（三上山）",[441,450],35.0453,136.0533,"形の整った小さな山"],
+["京都タワー",[474.6,476],34.9875,135.7593,"京都駅の目の前"],
+["東寺の五重塔",[476.1,477.6],34.9806,135.7478,"京都を出てすぐ。日本一高い木造の塔"]];
+const RIVERS=[["多摩川",35.578,139.668],["相模川",35.37,139.375],["酒匂川",35.27,139.16],["富士川",35.138,138.625],["安倍川",34.965,138.36],["大井川",34.835,138.165],["天竜川",34.735,137.81],["木曽川",35.31,136.74],["長良川",35.32,136.67],["揖斐川",35.32,136.63]];
+
+const $=id=>document.getElementById(id);
+const LAT0=35,KX=111320*Math.cos(LAT0*Math.PI/180),KY=110574;
+const xy=(la,lo)=>[(lo-137.5)*KX,(la-LAT0)*KY];
+const P=ROUTE.map(p=>xy(p[0],p[1]));const CUM=[0];
+for(let i=1;i<P.length;i++)CUM.push(CUM[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]));
+const TOTAL=CUM[CUM.length-1]/1000;
+function proj(la,lo){const [x,y]=xy(la,lo);let b={d:1e18,km:0,s:0};
+ for(let i=0;i<P.length-1;i++){const [ax,ay]=P[i],[bx,by]=P[i+1],dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy;
+  let t=L2?((x-ax)*dx+(y-ay)*dy)/L2:0;t=t<0?0:t>1?1:t;const qx=ax+t*dx,qy=ay+t*dy,d=Math.hypot(x-qx,y-qy);
+  if(d<b.d)b={d,km:(CUM[i]+t*Math.sqrt(L2))/1000,s:dx*(y-ay)-dy*(x-ax)}}return b}
+function at(km){const m=Math.max(0,Math.min(TOTAL,km))*1000;let i=1;while(i<CUM.length-1&&CUM[i]<m)i++;
+ const t=(m-CUM[i-1])/((CUM[i]-CUM[i-1])||1),a=ROUTE[i-1],b=ROUTE[i];return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]}
+
+const stations=STA.map(([n,la,lo])=>({n,km:proj(la,lo).km}));
+// 左右: 新大阪方向へ進むとき右側(北)がE席。席は進行方向に向くので、A席はいつも南(海側)
+const views=VIEWS.map(([n,r,la,lo,note,f])=>({n,a:r[0],b:r[1],note,side:f||(proj(la,lo).s>0?"A":"E")}));
+for(const [n,la,lo] of RIVERS){const k=proj(la,lo).km;views.push({n:n+"を渡る",a:k-0.3,b:k+0.3,note:"鉄橋から川を見下ろせます（位置はおおよそ）",side:"B"})}
+
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let tunnels=LS.get("tk_tunnels_v1",null);
+let dead=LS.get("tk_dead_v1",[]);
+let T=LS.get("tk_train_v1",{kind:"のぞみ",no:"",car:"",row:"",seat:"",from:"",to:"",arr:"",delay:0});
+const S={mode:"off",km:null,dir:0,v:0,fixKm:null,fixT:0,hist:[],est:false,net:null,dzStart:null};
+
+/* ---------- 共通 ---------- */
+const f1=x=>x.toFixed(1),fT=s=>!isFinite(s)?"—":s<90?Math.round(s)+"秒":s<3600?Math.round(s/60)+"分":Math.floor(s/3600)+"時間"+Math.round(s%3600/60)+"分";
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ahead=k=>S.dir>=0?k-S.km:S.km-k;
+const fmtKm=d=>d<1?Math.round(d*1000)+" m":f1(d)+" km";
+const hm=d=>String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+const stKm=n=>{const s=stations.find(s=>s.n===n);return s?s.km:null};
+function tripDir(){const a=stKm(T.from),b=stKm(T.to);return a!=null&&b!=null&&a!==b?Math.sign(b-a):0}
+// 号車8〜10はグリーン車（A B | C D）、それ以外は普通車（A B C | D E）
+function mySide(){if(!T.seat)return"";const g=+T.car>=8&&+T.car<=10;return g?("AB".includes(T.seat)?"A":"E"):("ABC".includes(T.seat)?"A":"E")}
+function isWindow(){const g=+T.car>=8&&+T.car<=10;return T.seat==="A"||(g?T.seat==="D":T.seat==="E")}
+function tStat(){$("tStat").textContent=tunnels?tunnels.list.length+"本（"+tunnels.date+"）":"未取得"}
+function chip(id,txt,st){const e=$(id);e.innerHTML="<i></i>"+esc(txt);e.className="chip"+(st?" "+st:"")}
+
+/* ---------- 描画 ---------- */
+function render(){
+ if(S.mode==="sim"&&S.km!=null)S.net=!(tunnels&&tunnels.list.some(t=>S.km>=t.a&&S.km<=t.b));
+ chip("cMode",S.mode==="gps"?"乗車中":S.mode==="sim"?"試走中":"停止中",S.mode!=="off"?"on":"");
+ chip("cGps",S.mode==="off"?"GPS":S.est?"GPS 推定中":"GPS 受信中",S.mode==="off"?"":S.est?"bad":"on");
+ chip("cNet",S.net==null?"通信":S.net?"通信 OK":"圏外",S.net==null?"":S.net?"on":"bad");
+ chip("cDir",!S.dir?"方向 —":S.dir>0?"新大阪方面":"東京方面","");
+ renderArr();
+ $("fig").hidden=S.km==null;
+ if(S.km==null){drawDial(null);return}
+ const v=Math.max(S.v,0.1),vk=S.v*3.6;$("spd").textContent=vk<3?"0":Math.round(vk);
+ let i=0;while(i<stations.length-1&&stations[i+1].km<S.km)i++;
+ const A=stations[i],B=stations[Math.min(i+1,stations.length-1)];
+ const nearSt=stations.find(s=>Math.abs(s.km-S.km)<0.6);
+ const [p,q]=S.dir<0?[B,A]:[A,B];
+ $("where").innerHTML=nearSt?esc(nearSt.n)+"駅<small class='num'>東京から "+f1(S.km)+" km</small>"
+  :"<span class='nw'>"+esc(p.n)+"</span> → <span class='nw'>"+esc(q.n)+"</span><small><span class='nw'>"+esc(q.n)+"まで "+fmtKm(Math.abs(q.km-S.km))+"</span>"+(S.v>5?"<span class='nw'>・約"+fT(Math.abs(q.km-S.km)*1000/v)+"</span>":"")+"</small>";
+ // トンネル
+ const card=$("next"),ring=$("nRing"),C=238.8;
+ const setRing=fr=>ring.style.strokeDashoffset=C*(1-Math.max(0,Math.min(1,fr)));
+ if(!tunnels){card.className="card next";$("nLab").textContent="次のトンネルまで";$("nBig").textContent="—";$("nDet").innerHTML="設定からトンネルデータを<wbr>取得してください";setRing(0)}
+ else{const L=tunnels.list;const cur=L.find(t=>S.km>=t.a-0.02&&S.km<=t.b+0.02);
+  if(cur){const rem=Math.max(0,S.dir<0?S.km-cur.a:cur.b-S.km),len=cur.b-cur.a;
+   card.className="card next in";$("nLab").textContent="トンネル内"+(cur.name?"　"+cur.name:"");
+   $("nBig").textContent="あと "+(S.v>5?fT(rem*1000/v):fmtKm(rem));
+   $("nDet").innerHTML="<span class='nw'>出口まで "+fmtKm(rem)+"</span><span class='nw'>（全長 "+fmtKm(len)+"）</span>";setRing(1-rem/len)}
+  else{const nx=L.filter(t=>ahead(S.dir<0?t.b:t.a)>0).sort((x,y)=>ahead(S.dir<0?x.b:x.a)-ahead(S.dir<0?y.b:y.a))[0];
+   if(!nx){card.className="card next";$("nLab").textContent="次のトンネル";$("nBig").textContent="なし";$("nDet").textContent="この先、終点までトンネルはありません";setRing(0)}
+   else{const d=ahead(S.dir<0?nx.b:nx.a),sec=d*1000/v;
+    card.className="card next"+(S.v>5&&sec<30?" soon":"");$("nLab").textContent="次のトンネルまで";
+    $("nBig").textContent=S.v>5?"約 "+fT(sec):fmtKm(d);
+    $("nDet").innerHTML="<span class='nw'>"+fmtKm(d)+"先</span>　"+(nx.name?"<span class='nw'>"+esc(nx.name)+"</span>・":"")+"<span class='nw'>長さ "+fmtKm(nx.b-nx.a)+"</span>"+(S.v>5?"<span class='nw'>（通過 約"+fT((nx.b-nx.a)*1000/v)+"）</span>":"");
+    setRing(1-d/10)}}}
+ const zs=dead.filter(z=>ahead(S.dir<0?z.b:z.a)>0).sort((x,y)=>ahead(S.dir<0?x.b:x.a)-ahead(S.dir<0?y.b:y.a));
+ const inZ=dead.some(z=>S.km>=z.a&&S.km<=z.b);
+ $("dz").textContent=inZ?"記録区間内":zs[0]?fmtKm(ahead(S.dir<0?zs[0].b:zs[0].a)):"記録なし";
+ let gap=Infinity;
+ if(tunnels)for(const t of tunnels.list){if(S.km>=t.a&&S.km<=t.b){gap=0;break}const d=ahead(S.dir<0?t.b:t.a);if(d>0)gap=Math.min(gap,d)}
+ if(inZ)gap=0;else if(zs[0])gap=Math.min(gap,ahead(S.dir<0?zs[0].b:zs[0].a));
+ $("ok").textContent=gap===0?"いまは圏外":!isFinite(gap)?(tunnels?"しばらく大丈夫":"—"):S.v>5?"約"+fT(gap*1000/v):fmtKm(gap);
+ // 見どころ
+ const me=mySide();
+ const list=views.map(w=>{const s=S.dir<0?w.b:w.a,e=S.dir<0?w.a:w.b;return{...w,now:S.km>=w.a&&S.km<=w.b,d:ahead(s),de:ahead(e)}})
+  .filter(w=>(w.now&&w.de>0.05)||w.d>0.05).sort((x,y)=>(y.now-x.now)||x.d-y.d).slice(0,5);
+ $("vl").innerHTML=list.length?list.map(w=>"<li class='"+(w.now?"now":"")+"'><span class='side "+w.side+"'>"+(w.side==="B"?"両側":w.side+"席側")+"<small>"+(w.side==="E"?"山側":w.side==="A"?"海側":"")+"</small></span><div><div class='t'>"+esc(w.n)+(me&&w.side===me?"<span class='mine'>あなたの側</span>":"")+"</div><div class='n'>"+esc(w.note)+"</div></div><div class='d'>"+(w.now?"<b>いま</b><br>あと"+(S.v>5?fT(w.de*1000/v):fmtKm(w.de)):"<b class='num'>"+(S.v>5?fT(w.d*1000/v):fmtKm(w.d))+"</b><br><span class='num'>"+fmtKm(w.d)+"</span>")+"</div></li>").join(""):"<li><p class='empty'>この先の見どころはありません</p></li>";
+ drawStrip();drawDial(S.km);
+}
+
+/* ---------- 富士山の方角 ---------- */
+function drawDial(km){
+ const sv=$("dial");const d0=S.dir||tripDir()||1;
+ let rel=null,dist=null;
+ if(km!=null){const [x1,y1]=xy(...at(km-d0*0.4)),[x2,y2]=xy(...at(km+d0*0.4)),[px,py]=xy(...at(km)),[fx,fy]=xy(...FUJI);
+  const hdg=Math.atan2(x2-x1,y2-y1),brg=Math.atan2(fx-px,fy-py);rel=(brg-hdg)*180/Math.PI;rel=((rel+540)%360)-180;dist=Math.hypot(fx-px,fy-py)/1000}
+ let h=`<circle cx="100" cy="100" r="92" fill="var(--soft)"/><circle cx="100" cy="100" r="92" fill="none" stroke="var(--line)" stroke-width="2"/>`;
+ for(let a=0;a<360;a+=30){const r=a*Math.PI/180,l=a%90?6:10;h+=`<line x1="${100+Math.sin(r)*(92-l)}" y1="${100-Math.cos(r)*(92-l)}" x2="${100+Math.sin(r)*88}" y2="${100-Math.cos(r)*88}" stroke="var(--sub)" stroke-width="${a%90?1.5:2.5}" opacity=".5"/>`}
+ h+=`<text x="100" y="27" text-anchor="middle" font-size="11" font-weight="700" fill="var(--sub)">進む向き</text>`;
+ if(rel!=null){const r=rel*Math.PI/180,ex=100+Math.sin(r)*62,ey=100-Math.cos(r)*62;
+  h+=`<line x1="100" y1="100" x2="${ex}" y2="${ey}" stroke="var(--warn)" stroke-width="5" stroke-linecap="round"/>`;
+  h+=`<g transform="translate(${100+Math.sin(r)*72},${100-Math.cos(r)*72})"><circle r="19" fill="var(--card)" stroke="var(--warn)" stroke-width="3"/><path d="M-12 8 L-4 -5 Q0 -9 4 -5 L12 8Z" fill="#4d86e8"/><path d="M-5.5 -3.5 Q0 -11 5.5 -3.5 L3 -1.5 L0 -4 L-3 -1.5Z" fill="#fff" stroke="#4d86e8" stroke-width=".8"/></g>`}
+ // 列車（上が進む向き）
+ h+=`<g transform="translate(100 100)"><path d="M-11 34 V-14 Q-11 -38 0 -42 Q11 -38 11 -14 V34 Q11 38 7 38 H-7 Q-11 38 -11 34Z" fill="#fff" stroke="#0b4ea2" stroke-width="2.5"/><rect x="-11" y="2" width="22" height="4" fill="#0b4ea2"/><path d="M-6 -22 Q0 -34 6 -22Z" fill="#0b4ea2"/></g>`;
+ sv.innerHTML=h;
+ if(rel==null){$("fDir").textContent="—";$("fSeat").hidden=true;return}
+ const a=Math.abs(rel),lr=rel>0?"右":"左";
+ const word=a<20?"前方":a<70?lr+"前方":a<110?lr+"側":a<160?lr+"後方":"後方";
+ let clk=Math.round(rel/30);clk=((clk%12)+12)%12;clk=clk===0?12:clk;
+ $("fDir").innerHTML=esc(word)+"<small class='nw'>"+clk+"時の方向</small>";
+ // 富士山は北側にあるので、どちら向きでもE席側
+ const seat=(rel>0)===(d0>0)?"E":"A";const fs=$("fSeat");fs.hidden=false;fs.className="seat "+seat;
+ const me=mySide();fs.innerHTML="<span class='nw'>"+seat+"席側（"+(seat==="E"?"山側":"海側")+"）</span>"+(me?"<span class='nw'>"+(me===seat?"・あなたの側":"・反対側")+"</span>":"");
+ const inT=tunnels&&tunnels.list.some(t=>km>=t.a&&km<=t.b);
+ const best=km>=112&&km<=150,far=km>=45&&km<76;
+ const vis=inT?"いまはトンネルの中":best?"見えるチャンス！":far?"晴れていれば遠くに見えるかも":dist>130?"遠すぎて見えません":"山やビルに隠れがち";
+ $("fMeta").innerHTML="<span class='nw'>距離 約"+Math.round(dist)+" km</span><br><span class='vis"+(best&&!inT?" go":"")+"'>"+esc(vis)+"</span>";
+}
+
+function drawStrip(){
+ const sv=$("strip"),W=sv.clientWidth,H=sv.clientHeight;if(!W||S.km==null)return;
+ const R=20,x0=18,x1=W-10,y=54,X=k=>x0+(ahead(k)/R)*(x1-x0);
+ const vis=(a,b)=>{let p=ahead(a),q=ahead(b);if(p>q)[p,q]=[q,p];return q>0&&p<R};
+ const clip=(a,b)=>{let p=X(a),q=X(b);if(p>q)[p,q]=[q,p];return[Math.max(x0,p),Math.min(x1,q)]};
+ let h=`<defs><pattern id="hz" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" fill="var(--warn)"/></pattern></defs>`;
+ h+=`<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="rgba(255,255,255,.85)" stroke-width="4" stroke-linecap="round"/>`;
+ for(const z of dead)if(vis(z.a,z.b)){const[p,q]=clip(z.a,z.b);h+=`<rect x="${p}" y="${y-13}" width="${Math.max(2,q-p)}" height="26" fill="url(#hz)"/>`}
+ if(tunnels)for(const t of tunnels.list)if(vis(t.a,t.b)){const[p,q]=clip(t.a,t.b);h+=`<rect x="${p}" y="${y-9}" width="${Math.max(2.5,q-p)}" height="18" rx="3" fill="var(--tun)" stroke="rgba(255,255,255,.5)" stroke-width="1"/>`}
+ for(const w of views){if(!vis(w.a,w.b)||w.side==="B")continue;const[p,q]=clip(w.a,w.b);h+=`<rect x="${p}" y="${w.side==="E"?y-20:y+15}" width="${Math.max(3,q-p)}" height="4" rx="2" fill="${w.side==="E"?"#8ff0b8":"#9cc8ff"}"/>`}
+ let lastX=-99;
+ for(const s of stations){const d=ahead(s.km);if(d<-0.3||d>R)continue;const sx=X(s.km);
+  h+=`<circle cx="${sx}" cy="${y}" r="7" fill="#fff" stroke="#0a3a86" stroke-width="3"/>`;
+  if(sx-lastX>60){const anc=sx>W-40?"end":sx<40?"start":"middle";h+=`<text x="${sx}" y="${y-26}" text-anchor="${anc}" font-size="14" font-weight="800" fill="#fff">${esc(s.n)}</text>`;lastX=sx}}
+ let lx=-99;const small=W<420;
+ for(const w of views){if(!vis(w.a,w.b)||w.side==="B")continue;const[p]=clip(w.a,w.b);if(p-lx<(small?96:130))continue;
+  const anc=p>W-90?"end":"start";h+=`<text x="${anc==="end"?x1:p}" y="${y+36}" text-anchor="${anc}" font-size="12.5" fill="rgba(255,255,255,.85)">${esc(w.n.replace(/（.*）/,""))}</text>`;lx=p}
+ h+=`<g transform="translate(${x0},${y})"><circle r="12" fill="var(--warn)" stroke="#fff" stroke-width="3"/></g>`;
+ h+=`<text x="${x0-6}" y="${H-2}" font-size="11.5" fill="rgba(255,255,255,.75)">いま</text><text x="${x1}" y="${H-2}" text-anchor="end" font-size="11.5" fill="rgba(255,255,255,.75)">${R}km先</text>`;
+ sv.innerHTML=h;
+}
+const ro=new ResizeObserver(()=>drawStrip());ro.observe($("fig"));
+
+/* ---------- 到着と遅れ ---------- */
+function renderArr(){
+ const dk=stKm(T.to),card=$("arr");
+ $("aEdit").textContent=T.delay?"遅れ "+T.delay+"分（変更）":"遅れを入力";
+ if(dk==null){$("aDst").textContent="降りる駅 未設定";$("aTm").textContent="";$("aDl").innerHTML="列車情報を入れると、<wbr>降りる駅までの距離と到着の目安を出します。";card.classList.remove("near");return}
+ const rem=S.km==null?null:Math.abs(dk-S.km);
+ $("aDst").innerHTML=esc(T.to)+(rem!=null?"<small class='num'>あと "+fmtKm(rem)+"</small>":"");
+ const now=new Date();let tm="",dl="";
+ if(T.arr){const [h,m]=T.arr.split(":").map(Number);const sch=new Date(now);sch.setHours(h,m,0,0);
+  if(T.delay){const ex=new Date(sch.getTime()+T.delay*60000);tm="<small>見込み</small>"+hm(ex);dl="時刻表 "+esc(T.arr)+"　<b>"+T.delay+"分遅れ</b>（手入力）"}
+  else{tm="<small>到着予定</small>"+esc(T.arr);dl="遅れなし（手入力）。最新はJR東海の運行情報で確認できます"}}
+ else if(rem!=null){const avg={"のぞみ":58,"ひかり":47,"こだま":33}[T.kind]||50;const ex=new Date(now.getTime()+rem*1000/avg*1000);
+  tm="<small>目安</small>"+hm(ex);dl="停車も含めた平均の速さから出した目安です"+(T.delay?"。<b>遅れ "+T.delay+"分</b>（手入力）":"")}
+ else dl="乗車開始すると距離と到着の目安を出します";
+ $("aTm").innerHTML=tm;$("aDl").innerHTML=dl;
+ card.classList.toggle("near",rem!=null&&rem<5&&S.mode!=="off");
+}
+
+/* ---------- 位置の更新 ---------- */
+function onFix(la,lo,spd,t){
+ const p=proj(la,lo);
+ S.hist.push({km:p.km,t});if(S.hist.length>12)S.hist.shift();
+ const old=S.hist.find(h=>t-h.t<=40000)||S.hist[0];
+ if(old&&t-old.t>1500){const dk=p.km-old.km,vv=Math.abs(dk)*1000/((t-old.t)/1000);
+  if(Math.abs(dk)>0.05)S.dir=Math.sign(dk);S.v=spd!=null&&spd>=0?spd:vv}
+ else if(spd!=null&&spd>=0)S.v=spd;
+ if(!S.dir)S.dir=tripDir();
+ if(S.v>95)S.v=95;
+ S.km=p.km;S.fixKm=p.km;S.fixT=t;S.est=false;recordNet();render();
+}
+setInterval(()=>{if(S.mode!=="gps"||S.km==null)return;const now=Date.now();
+ if(now-S.fixT>4000&&S.dir){S.est=true;let k=S.fixKm+S.dir*S.v*(now-S.fixT)/1000;const lim=limit(S.fixKm,S.dir);
+  k=S.dir>0?Math.min(k,lim):Math.max(k,lim);S.km=Math.max(0,Math.min(TOTAL,k));render()}},1000);
+function limit(k,d){if(tunnels){const t=tunnels.list.find(t=>k>=t.a-0.05&&k<=t.b+0.05);if(t)return d>0?t.b+2:t.a-2}return k+d*3}
+
+/* ---------- 通信の確認と圏外の記録 ---------- */
+async function ping(){if(S.mode!=="gps")return;
+ const c=new AbortController(),tm=setTimeout(()=>c.abort(),4000);
+ try{await fetch(location.href.split("#")[0].split("?")[0]+"?ping="+Date.now(),{method:"HEAD",cache:"no-store",signal:c.signal});S.net=navigator.onLine!==false}
+ catch(e){S.net=false}clearTimeout(tm);recordNet();render()}
+setInterval(ping,8000);
+function recordNet(){if(S.km==null||S.mode!=="gps")return;
+ if(S.net===false&&S.dzStart==null)S.dzStart=S.km;
+ if(S.net===true&&S.dzStart!=null){const a=Math.min(S.dzStart,S.km),b=Math.max(S.dzStart,S.km);S.dzStart=null;
+  if(b-a>0.05&&b-a<30){dead.push({a,b});dead.sort((x,y)=>x.a-y.a);const m=[];for(const z of dead){const l=m[m.length-1];if(l&&z.a<=l.b+0.1)l.b=Math.max(l.b,z.b);else m.push({...z})}dead=m;LS.set("tk_dead_v1",dead)}}}
+
+/* ---------- 乗車開始・試走 ---------- */
+let watch=null,wake=null,simT=null;
+async function keepAwake(){try{wake=await navigator.wakeLock.request("screen")}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&S.mode!=="off")keepAwake()});
+function setDock(){const g=$("bGps");g.classList.toggle("stop",S.mode==="gps");$("gTx").textContent=S.mode==="gps"?"停止":"乗車開始";
+ $("bSim").classList.toggle("act",S.mode==="sim");$("sTx").textContent=S.mode==="sim"?"停止":"試走"}
+function stop(){if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;clearInterval(simT);simT=null;S.mode="off";S.est=false;S.net=null;
+ try{wake&&wake.release()}catch(e){}setDock();render()}
+$("bGps").addEventListener("click",async()=>{if(S.mode==="gps"){stop();return}
+ if(await permState()!=="granted"){showPerm(startGps);return}startGps()});
+function startGps(){stop();
+ if(!navigator.geolocation){$("where").innerHTML="位置情報が使えません";return}
+ S.mode="gps";S.hist=[];S.dir=tripDir();S.v=0;setDock();keepAwake();render();ping();
+ watch=navigator.geolocation.watchPosition(p=>onFix(p.coords.latitude,p.coords.longitude,p.coords.speed,Date.now()),
+  e=>{$("where").innerHTML="位置を取得できません<small>"+(e.code===1?"設定で位置情報の利用を<wbr>許可してください":"窓側の席で<wbr>お試しください")+"</small>";S.est=true;render()},
+  {enableHighAccuracy:true,maximumAge:0,timeout:20000})}
+
+/* ---------- 許可の画面 ---------- */
+let permAfter=null,permOK=false;
+async function permState(){if(permOK)return"granted";try{const r=await navigator.permissions.query({name:"geolocation"});if(r.state==="granted")permOK=true;return r.state}catch(e){return"unknown"}}
+function showPerm(after,ng){permAfter=after||null;$("pmAsk").hidden=!!ng;$("pmNg").hidden=!ng;$("perm").hidden=false;$("pmOk").focus()}
+function hidePerm(){$("perm").hidden=true;LS.set("tk_perm_seen",1)}
+function askLocation(){return new Promise(res=>{if(!navigator.geolocation)return res("denied");
+ navigator.geolocation.getCurrentPosition(()=>res("granted"),e=>res(e.code===1?"denied":"granted"),{enableHighAccuracy:true,timeout:15000,maximumAge:60000})})}
+async function doAsk(){const r=await askLocation();
+ if(r==="denied"){showPerm(permAfter,true);return}
+ permOK=true;hidePerm();setup();const f=permAfter;permAfter=null;if(f)f()}
+$("pmOk").addEventListener("click",doAsk);$("pmRetry").addEventListener("click",doAsk);
+$("pmLater").addEventListener("click",()=>{permAfter=null;hidePerm()});$("pmClose").addEventListener("click",()=>{permAfter=null;hidePerm()});
+
+/* ---------- はじめにやること ---------- */
+async function setup(){if(LS.get("tk_setup_hide",0)){$("setup").hidden=true;return}
+ const d1=(await permState())==="granted",d2=!!(T.to||T.car||T.no),d3=!!tunnels;
+ $("st1").classList.toggle("done",d1);$("st2").classList.toggle("done",d2);$("st3").classList.toggle("done",d3);
+ $("setup").hidden=d1&&d2&&d3;$("trainBtn").classList.toggle("empty",!d2)}
+$("su1").addEventListener("click",()=>showPerm(null));
+$("su2").addEventListener("click",()=>openTrain());
+$("su3").addEventListener("click",()=>{sheet("shSet");$("bFetch").click()});
+$("suX").addEventListener("click",()=>{LS.set("tk_setup_hide",1);setup()});
+$("sFrom").innerHTML=stations.map((s,i)=>`<option value="${i}">${esc(s.n)}から${i===stations.length-1?"東京方面":"新大阪方面"}</option>`).join("");
+$("sFrom").value="3";
+function startSim(){clearInterval(simT);
+ let i=+$("sFrom").value,d=i===stations.length-1?-1:1,endKm=d>0?TOTAL-0.2:0.2;
+ const td=tripDir();if(td){i=stations.findIndex(s=>s.n===T.from);d=td;endKm=stKm(T.to)}
+ let km=stations[i].km,v=0;S.hist=[];S.dir=d;S.mode="sim";S.est=false;S.km=km;setDock();
+ simT=setInterval(()=>{const dt=0.5*+$("sSpd").value;v=Math.min(79,v+1.2*dt);km+=d*v*dt/1000;
+  if((d>0&&km>=endKm)||(d<0&&km<=endKm)){S.km=endKm;S.v=0;render();stop();return}
+  S.km=km;S.v=v;S.est=!!(tunnels&&tunnels.list.some(x=>km>=x.a&&km<=x.b));render()},500)}
+$("bSim").addEventListener("click",()=>{if(S.mode==="sim"){stop();return}stop();startSim()});
+$("sSpd").addEventListener("change",()=>{});
+
+/* ---------- シート ---------- */
+let openSh=null;
+function sheet(id){if(openSh)openSh.classList.remove("on");openSh=id?$(id):null;if(openSh)openSh.classList.add("on");$("scrim").classList.toggle("on",!!id)}
+$("scrim").addEventListener("click",()=>sheet(null));
+$("bSet").addEventListener("click",()=>sheet("shSet"));$("sClose").addEventListener("click",()=>sheet(null));
+document.addEventListener("keydown",e=>{if(e.key==="Escape")sheet(null)});
+
+/* ---------- 列車情報 ---------- */
+const opt=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`;
+$("tCar").innerHTML=opt("","—")+Array.from({length:16},(_,i)=>opt(i+1,(i+1)+"号車"+(i>=7&&i<=9?"（グリーン）":""))).join("");
+$("tFrom").innerHTML=$("tTo").innerHTML=opt("","—")+stations.map(s=>opt(s.n,s.n)).join("");
+let draft={};
+function seatButtons(){const g=+draft.car>=8&&+draft.car<=10,cols=g?["A","B","C","D"]:["A","B","C","D","E"];
+ if(draft.seat&&!cols.includes(draft.seat))draft.seat="";
+ $("tSeat").innerHTML=cols.map(c=>`<button aria-pressed="${draft.seat===c}" data-s="${c}">${c}</button>`).join("");
+ const keep=T;T=draft;const sd=mySide(),w=isWindow();T=keep;
+ $("tTip").textContent=draft.seat?(sd==="E"?"山側（富士山が見える側）":"海側")+(w?"・窓側":"・通路寄り"):"席を選ぶと、海側か山側かを表示します"}
+$("tSeat").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;draft.seat=b.dataset.s;seatButtons()});
+$("tKind").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;draft.kind=b.textContent;for(const x of $("tKind").children)x.setAttribute("aria-pressed",x===b)});
+$("tCar").addEventListener("change",()=>{draft.car=$("tCar").value;seatButtons()});
+$("dM").addEventListener("click",()=>{draft.delay=Math.max(0,(draft.delay||0)-1);$("tDl").textContent=draft.delay});
+$("dP").addEventListener("click",()=>{draft.delay=Math.min(600,(draft.delay||0)+1);$("tDl").textContent=draft.delay});
+function openTrain(){draft={...T};for(const x of $("tKind").children)x.setAttribute("aria-pressed",x.textContent===draft.kind);
+ $("tNo").value=draft.no;$("tCar").value=draft.car;$("tRow").value=draft.row;$("tFrom").value=draft.from;$("tTo").value=draft.to;$("tArr").value=draft.arr;$("tDl").textContent=draft.delay||0;seatButtons();sheet("shTrain")}
+$("trainBtn").addEventListener("click",openTrain);$("aEdit").addEventListener("click",openTrain);
+$("tOk").addEventListener("click",()=>{T={...draft,no:$("tNo").value.trim().slice(0,4),car:$("tCar").value,row:$("tRow").value.trim().slice(0,3),from:$("tFrom").value,to:$("tTo").value,arr:$("tArr").value,delay:draft.delay||0};
+ LS.set("tk_train_v1",T);if(!S.dir||S.mode==="off")S.dir=tripDir()||S.dir;pill();sheet(null);render();setup()});
+$("tClr").addEventListener("click",()=>{draft={kind:"のぞみ",no:"",car:"",row:"",seat:"",from:"",to:"",arr:"",delay:0};openTrainFill()});
+function openTrainFill(){const k=T;T=draft;openTrain();T=k}
+function pill(){const has=T.no||T.car||T.to;
+ $("pT").textContent=has?(T.kind+(T.no?T.no+"号":"")+(T.car?"　"+T.car+"号車":"")+(T.row||T.seat?" "+(T.row||"")+(T.seat||""):"")):"列車情報を入力";
+ $("pS").textContent=has?((T.from&&T.to?T.from+" → "+T.to:"")+(T.delay?"　遅れ"+T.delay+"分":"")||"タップして編集"):"号車・座席・降りる駅"}
+
+/* ---------- トンネルの取得（OpenStreetMap） ---------- */
+const Q='[out:json][timeout:120];(way["railway"="rail"]["tunnel"="yes"]["name"="東海道新幹線"];way["railway"="rail"]["tunnel"="yes"]["highspeed"="yes"](34.65,135.45,35.75,139.85););out tags geom;';
+const EP=["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter","https://overpass.private.coffee/api/interpreter"];
+async function getText(url){const r=await fetch(url,{method:"POST",body:"data="+encodeURIComponent(Q),headers:{"Content-Type":"application/x-www-form-urlencoded"}});
+ if(!r.ok)throw new Error("HTTP "+r.status);const rd=r.body.getReader(),dec=new TextDecoder();let s="",n=0;
+ for(;;){const{done,value}=await rd.read();if(done)break;n+=value.length;s+=dec.decode(value,{stream:true});$("fMsg").textContent="受信中… "+(n/1024).toFixed(0)+" KB"}
+ return s+dec.decode()}
+function buildTunnels(js){const iv=[];
+ for(const w of js.elements||[]){if(!w.geometry)continue;const ps=w.geometry.map(g=>proj(g.lat,g.lon));
+  const ds=ps.map(p=>p.d).sort((a,b)=>a-b);if(ds[Math.floor(ds.length/2)]>250)continue;
+  const ks=ps.map(p=>p.km),tg=w.tags||{};const name=tg["tunnel:name"]||(/トンネル|隧道/.test(tg.name||"")?tg.name:"")||"";
+  iv.push({a:Math.min(...ks),b:Math.max(...ks),name})}
+ iv.sort((x,y)=>x.a-y.a);const out=[];
+ for(const t of iv){const l=out[out.length-1];if(l&&t.a<=l.b+0.03){l.b=Math.max(l.b,t.b);if(!l.name)l.name=t.name}else out.push({...t})}
+ return out.filter(t=>t.b-t.a>=0.03).map(t=>({a:+t.a.toFixed(3),b:+t.b.toFixed(3),name:t.name}))}
+$("bFetch").addEventListener("click",async()=>{const pg=$("prog");pg.style.display="block";$("bFetch").disabled=true;let err="";
+ for(const u of EP){try{$("fMsg").textContent="接続中… "+new URL(u).host;const list=buildTunnels(JSON.parse(await getText(u)));
+   if(!list.length)throw new Error("トンネルが見つかりません");
+   const d=new Date();tunnels={list,date:d.getFullYear()+"/"+(d.getMonth()+1)+"/"+d.getDate()};LS.set("tk_tunnels_v1",tunnels);
+   $("fMsg").textContent=list.length+"本・合計"+list.reduce((s,t)=>s+t.b-t.a,0).toFixed(1)+"kmのトンネルを保存しました。";err="";break}
+  catch(e){err=e.message||String(e)}}
+ if(err)$("fMsg").textContent="取得できませんでした（"+err+"）。時間をおいて再度お試しください。";
+ pg.style.display="none";$("bFetch").disabled=false;tStat();render();setup()});
+$("bClr").addEventListener("click",()=>{dead=[];LS.set("tk_dead_v1",dead);$("fMsg").textContent="圏外の記録を消しました。";render()});
+
+$("sGuide").addEventListener("click",()=>{LS.set("tk_setup_hide",0);sheet(null);setup();scrollTo({top:0,behavior:"smooth"})});
+$("sPerm").addEventListener("click",()=>{sheet(null);showPerm(null)});
+tStat();pill();setDock();render();setup();
+permState().then(st=>{if(st!=="granted"&&!LS.get("tk_perm_seen",0))showPerm(null)});
+if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+window.__dbg={S,stations,views,setT:l=>{tunnels={list:l,date:"test"};tStat();render()},proj,TOTAL,get T(){return T}};
+}
+</script>
+</body>
+</html>
